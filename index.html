@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1838">
+<meta name="description" content="人间落雪，我想和你共白头。">
+<title>岁岁与你</title>
+
+<link rel="preload" href="assets/fonts/zhimangxing-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/notoserifsc-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script>
+/* 仅本地截图/无头环境使用：?anim=off 关闭动画与过渡，直接呈现最终状态 */
+(function () {
+  try {
+    if (new URLSearchParams(location.search).get('anim') === 'off') {
+      document.documentElement.classList.add('no-anim');
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+
+<!-- ========== 场景 ========== -->
+<div class="scene" id="scene">
+  <picture class="scene__art">
+    <source media="(orientation: portrait)" srcset="assets/snow-night-portrait.webp" type="image/webp">
+    <source media="(orientation: portrait)" srcset="assets/snow-night-portrait.png" type="image/png">
+    <source srcset="assets/snow-night.webp" type="image/webp">
+    <img src="assets/snow-night.png" alt="雪夜里，两个人共撑一把红伞，站在江南水岸边" width="1672" height="941" fetchpriority="high">
+  </picture>
+  <div class="scene__veil" aria-hidden="true"></div>
+  <canvas class="scene__snow" id="snowCanvas" aria-hidden="true"></canvas>
+  <canvas class="scene__fire" id="fireCanvas" aria-hidden="true"></canvas>
+</div>
+
+<!-- ========== 顶栏 ========== -->
+<header class="topbar">
+  <div class="date">
+    <span class="date__rule" aria-hidden="true"></span>
+    <span class="date__text" id="dateLabel">2026 · 12 · 31</span>
+    <span class="date__rule" aria-hidden="true"></span>
+  </div>
+  <button class="music" id="musicBtn" type="button" aria-pressed="false" aria-label="打开音乐" title="打开音乐">
+    <span class="music__note" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V6.5l9-1.8v11.6"/><circle cx="6.6" cy="18" r="2.4"/><circle cx="15.6" cy="16.3" r="2.4"/>
+      </svg>
+      <span class="music__slash" aria-hidden="true"></span>
+    </span>
+  </button>
+</header>
+
+<!-- ========== 主舞台 ========== -->
+<main class="stage">
+  <h1 class="title">
+    <span class="title__text" id="titleText">岁岁与你</span>
+    <span class="seal" aria-hidden="true">相守</span>
+  </h1>
+
+  <p class="epigraph" id="epigraph">人间落雪，我想和你共白头。</p>
+
+  <!-- 倒计时 -->
+  <section class="countdown" id="countdown" aria-live="polite" aria-atomic="true">
+    <p class="countdown__label" id="cdLabel">距离 2027 年还有</p>
+    <div class="countdown__row" id="cdRow">
+      <span class="unit" data-unit="d"><b id="cdD">0</b><i>天</i></span>
+      <span class="unit" data-unit="h"><b id="cdH">00</b><i>时</i></span>
+      <span class="unit" data-unit="m"><b id="cdM">00</b><i>分</i></span>
+      <span class="unit" data-unit="s"><b id="cdS">00</b><i>秒</i></span>
+    </div>
+  </section>
+
+  <!-- 最后十秒 -->
+  <section class="final10" id="final10" hidden>
+    <p class="final10__num" id="f10Num">10</p>
+    <p class="final10__text">牵好我的手</p>
+  </section>
+
+  <!-- 零点祝福 -->
+  <section class="greeting" id="greeting" hidden>
+    <p class="greeting__title" id="gTitle">宝贝，新年快乐！</p>
+    <p class="greeting__line" id="gLine">今年的第一句我爱你，说给你听。</p>
+  </section>
+
+  <button class="envelope" id="openBtn" type="button" aria-haspopup="dialog" aria-controls="letter">
+    <span class="envelope__icon" aria-hidden="true">
+      <svg viewBox="0 0 32 24" width="26" height="20" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="1.2" y="1.6" width="29.6" height="20.8" rx="2.2"/>
+        <path d="M1.6 2.1 16 13.2 30.4 2.1"/>
+      </svg>
+    </span>
+    <span class="envelope__text">拆开这封信</span>
+  </button>
+
+  <p class="hint" id="hint" hidden>轻触夜空，放一朵烟花</p>
+</main>
+
+<!-- ========== 情书 ========== -->
+<div class="letter" id="letter" role="dialog" aria-modal="true" aria-labelledby="letterTitle" hidden>
+  <div class="letter__scrim" data-close="1"></div>
+  <article class="paper" id="paper" tabindex="-1">
+    <button class="paper__close" id="closeBtn" type="button" aria-label="收好这封信" title="收好这封信">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+    </button>
+    <h2 class="paper__title" id="letterTitle">见字如面</h2>
+    <span class="paper__stamp" aria-hidden="true">相守</span>
+    <div class="paper__body" id="letterBody">
+      <div class="paper__plum" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="104" height="104" fill="none">
+          <path d="M4 116C22 96 30 78 34 62c4-16 12-28 24-34" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+          <path d="M34 62c8-10 14-14 24-16M46 40c2-8 6-14 12-18" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+          <g fill="currentColor" opacity=".85">
+            <circle cx="60" cy="44" r="3.1"/><circle cx="72" cy="34" r="2.6"/>
+            <circle cx="40" cy="70" r="2.8"/><circle cx="52" cy="24" r="2.4"/>
+            <circle cx="30" cy="52" r="2.2"/>
+          </g>
+        </svg>
+      </div>
+      <div class="paper__text" id="letterText"></div>
+    </div>
+    <div class="paper__foot">
+      <button class="firework-btn" id="fwBtn" type="button">一起看烟花</button>
+    </div>
+  </article>
+</div>
+
+<!-- 烟花后的那一句 -->
+<div class="toast" id="toast" role="status" hidden>
+  <span id="toastText">往后的每一场雪，都想和你一起看。</span>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
