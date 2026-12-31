@@ -817,6 +817,8 @@
     var audio = null;
     var playing = false;
     var failed = false;
+    var autoStartedAt = 0;      // “首次交互自动起播”的时间，用来吞掉那一次对按钮的点击
+    var gestureWanted = false;
 
     function setState(on) {
       playing = on;
@@ -832,43 +834,74 @@
       audio.src = C.music;
       audio.loop = true;
       audio.volume = 0.34;
-      audio.preload = 'none';
+      audio.preload = 'auto';
       audio.addEventListener('error', function () {
         if (failed) return;
         failed = true;
         el.musicBtn.hidden = true;     // 缺少音频时隐藏开关
       });
+      audio.addEventListener('play', function () { setState(true); });
+      audio.addEventListener('pause', function () { setState(false); });
       return audio;
+    }
+
+    function startPlayback() {
+      var a = ensure();
+      if (!a) return;
+      var pr = a.play();
+      if (pr && pr.then) {
+        pr.then(function () { setState(true); }).catch(function () { setState(false); });
+      } else {
+        setState(true);
+      }
+    }
+
+    // 浏览器拦截自动播放时：用户第一次触屏 / 按键 / 点击任意处时起播
+    function armGestureStart() {
+      if (gestureWanted) return;
+      gestureWanted = true;
+      var evs = ['pointerdown', 'touchstart', 'keydown', 'click'];
+      function disarm() {
+        evs.forEach(function (n) { document.removeEventListener(n, once, true); });
+        gestureWanted = false;
+      }
+      function once(ev) {
+        // 若这一下点的就是音乐按钮本身，交给按钮自己的 click 处理
+        if (ev.target && ev.target.closest && ev.target.closest('#musicBtn')) { disarm(); return; }
+        disarm();
+        autoStartedAt = Date.now();
+        startPlayback();
+      }
+      evs.forEach(function (n) { document.addEventListener(n, once, true); });
     }
 
     el.musicBtn.addEventListener('click', function () {
       var a = ensure();
       if (!a) return;
+      if (Date.now() - autoStartedAt < 600) return;   // 这次点击只是唤起自动播放
       if (playing) {
         a.pause();
         setState(false);
         return;
       }
-      var pr = a.play();
-      if (pr && pr.catch) {
-        pr.then(function () { setState(true); }).catch(function () {
-          setState(false);
-        });
-      } else {
-        setState(true);
-      }
+      startPlayback();
     });
 
     setState(false);
 
-    // 探测音频是否存在（file:// 下不做 HEAD，避免误判为缺失）
-    if (location.protocol !== 'file:') {
-      fetch(C.music, { method: 'HEAD' }).then(function (r) {
-        if (!r.ok) { el.musicBtn.hidden = true; }
-      }).catch(function () {
-        el.musicBtn.hidden = true;
-      });
-    }
+    // 默认打开：加载后立即尝试播放；被浏览器策略拦截则挂起首次交互起播
+    (function attemptAutoplay() {
+      var a = ensure();
+      var pr = a.play();
+      if (pr && pr.then) {
+        pr.then(function () { setState(true); }).catch(function () {
+          setState(false);
+          armGestureStart();
+        });
+      } else {
+        setState(true);
+      }
+    })();
   })();
 
   /* ---------------------------------------------------------- 尺寸变化 */
