@@ -47,7 +47,7 @@ window.SS_CONFIG = {
   /* ---------- 资源 ---------- */
   art: 'assets/snow-night.webp',
   artFallback: 'assets/snow-night.png',
-  music: 'assets/summer-piano.mp3',
+  music: 'assets/music.mp3',
   artRatio: 1672 / 941,
 
   /* ---------- 无障碍 / 提示 ---------- */
@@ -55,4 +55,5 @@ window.SS_CONFIG = {
   musicOffLabel: '打开音乐',
   closeLetterLabel: '收好这封信',
 };
+
 
