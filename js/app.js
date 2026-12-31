@@ -7,6 +7,7 @@
 
   var C = window.SS_CONFIG;
   if (!C) { console.error('缺少 config.js'); return; }
+  window.addEventListener('error', function (ev) { try { document.title = 'ERR ' + ev.message + ' L' + ev.lineno + ':' + ev.colno; window.__SS_ERR = ev.message; } catch (e) {} });
 
   /* ---------------------------------------------------------- 工具 */
   var $ = function (id) { return document.getElementById(id); };
@@ -225,90 +226,236 @@
     shells: [],
     parts: [],
     glows: [],
+    flashes: [],
+    rings: [],
     lastTap: 0,
-    MAX_SHELLS: 3,
-    MAX_PARTS: 620,
-    palette: ['#F2CF91', '#FFE9C4', '#E8A0A8', '#D9737E', '#F6DCA8'],
+    MAX_SHELLS: 6,
+    MAX_PARTS: 3000,
     paused: false,
-
-    rocket: function (tx, ty) {
-      if (this.shells.length >= this.MAX_SHELLS) return;
-      var t = performance.now();
-      if (t - this.lastTap < 130) return;
-      this.lastTap = t;
-
-      var horizon = VH * 0.615;
-      var sx = clamp(tx + (Math.random() - 0.5) * 40, VW * 0.06, VW * 0.94);
-      var sy = horizon;
-      var dist = Math.hypot(tx - sx, ty - sy);
-      var dur = clamp(360 + dist * 0.55, 420, 900);
-      this.shells.push({
-        sx: sx, sy: sy, x: sx, y: sy, tx: tx, ty: ty,
-        t0: t, dur: dur,
-        hue: Math.random()
-      });
+    P: {
+      gold: ['#FFF1C4', '#FFD98A', '#F7C36A', '#F0A94E', '#FFE4A6'],
+      rose: ['#FFE1E6', '#FFB3C1', '#F78AA3', '#EC6E8C', '#E15C7A'],
+      white: ['#FFFFFF', '#FFF3D6', '#FFE9BC'],
+      amber: ['#FFD08A', '#FFB25C', '#F79A44', '#FFDFA6'],
+      goldrose: ['#FFF1C4', '#FFD98A', '#FFB3C1', '#F78AA3', '#F7C36A', '#EC6E8C']
     },
 
-    burst: function (x, y, n, strength, hue) {
-      var count = Math.min(n, this.MAX_PARTS - this.parts.length);
-      for (var i = 0; i < count; i++) {
-        var ang = Math.random() * Math.PI * 2;
-        var sp = (0.6 + Math.random() * 1.5) * strength;
-        var col = this.palette[(Math.random() * this.palette.length) | 0];
-        this.parts.push({
-          x: x, y: y,
-          vx: Math.cos(ang) * sp,
-          vy: Math.sin(ang) * sp * 0.92,
-          life: 0,
-          max: 46 + Math.random() * 52,
-          size: 0.9 + Math.random() * 1.5,
-          col: col,
-          px: x, py: y
-        });
+    pick: function (arr) { return arr[(Math.random() * arr.length) | 0]; },
+
+    add: function (pt) {
+      if (this.parts.length < this.MAX_PARTS) this.parts.push(pt);
+    },
+
+    makePart: function (x, y, ang, sp, cfg) {
+      return {
+        x: x, y: y, px: x, py: y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        life: 0, max: cfg.life, size: cfg.size, col: cfg.col,
+        grav: cfg.grav, drag: cfg.drag,
+        tw: cfg.tw || 0, ph: Math.random() * 6.283,
+        split: cfg.split || 0, trail: cfg.trail || 4.2
+      };
+    },
+
+    /* ---- 花型：牡丹 ---- */
+    peony: function (x, y, scale, theme) {
+      scale = scale || 1;
+      var pal = this.P[theme] || this.P.goldrose;
+      var s = 4.3 * scale;
+      var n = Math.round(128 * Math.min(1.25, scale));
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * 6.283 + (Math.random() - 0.5) * 0.09;
+        var sp = s * (0.86 + Math.random() * 0.26);
+        this.add(this.makePart(x, y, a, sp, { life: 72 + Math.random() * 34, size: 1.5 + Math.random() * 1.25, col: this.pick(pal), grav: 0.05, drag: 0.974, tw: Math.random() < 0.22 ? 1 : 0 }));
+      }
+      var m = Math.round(62 * Math.min(1.25, scale));
+      for (var j = 0; j < m; j++) {
+        var b = (j / m) * 6.283 + Math.random() * 0.2;
+        this.add(this.makePart(x, y, b, s * (0.42 + Math.random() * 0.2), { life: 58 + Math.random() * 26, size: 1.2 + Math.random() * 0.8, col: this.pick(this.P.white), grav: 0.042, drag: 0.972, tw: 1 }));
       }
     },
 
-    glow: function (x, y) {
-      this.glows.push({ x: x, y: y, t: performance.now(), dur: 1500 });
+    /* ---- 花型：金菊（三层长尾） ---- */
+    chrys: function (x, y, scale, theme) {
+      scale = scale || 1;
+      var pal = this.P[theme] || this.P.gold;
+      var s = 5.1 * scale;
+      var layers = [[128, 0.92, 0.24, 104, 38, 1.7, 1.2], [82, 0.64, 0.18, 86, 30, 1.45, 1.0], [46, 0.36, 0.14, 68, 22, 1.15, 0.8]];
+      for (var L = 0; L < layers.length; L++) {
+        var ln = layers[L];
+        for (var i = 0; i < ln[0]; i++) {
+          var a = (i / ln[0]) * 6.283 + Math.random() * 0.12;
+          var sp = s * (ln[1] + Math.random() * ln[2]);
+          this.add(this.makePart(x, y, a, sp, { life: ln[3] + Math.random() * ln[4], size: ln[5] + Math.random() * ln[6], col: this.pick(pal), grav: 0.034 + L * 0.004, drag: 0.970, tw: Math.random() < 0.3 ? 1 : 0 }));
+        }
+      }
+      for (var k = 0; k < 42; k++) {
+        var ak = Math.random() * 6.283;
+        this.add(this.makePart(x, y, ak, s * (0.1 + Math.random() * 0.30), { life: 44 + Math.random() * 44, size: 1.0 + Math.random() * 0.8, col: '#FFFFFF', grav: 0.02, drag: 0.96, tw: 1 }));
+      }
     },
 
+    /* ---- 花型：垂柳 ---- */
+    willow: function (x, y, scale) {
+      scale = scale || 1;
+      var pal = this.P.amber.concat(this.P.gold);
+      var s = 3.7 * scale;
+      var n = 148;
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * 6.283 + (Math.random() - 0.5) * 0.06;
+        var sp = s * (0.62 + Math.random() * 0.45);
+        this.add(this.makePart(x, y, a, sp, { life: 130 + Math.random() * 60, size: 1.55 + Math.random() * 1.1, col: this.pick(pal), grav: 0.066, drag: 0.989, tw: Math.random() < 0.25 ? 1 : 0, trail: 8 }));
+      }
+      for (var k = 0; k < 36; k++) {
+        this.add(this.makePart(x, y, Math.random() * 6.283, s * (0.2 + Math.random() * 0.45), { life: 66 + Math.random() * 55, size: 1.2, col: '#FFF8E6', grav: 0.05, drag: 0.98, tw: 1, trail: 6.5 }));
+      }
+    },
+
+    /* ---- 花型：圆环 ---- */
+    ring: function (x, y, scale, theme) {
+      scale = scale || 1;
+      var pal = this.P[theme] || this.P.gold;
+      var s = 4.5 * scale;
+      var n = 88;
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * 6.283;
+        this.add(this.makePart(x, y, a, s * (0.985 + Math.random() * 0.03), { life: 80 + Math.random() * 18, size: 1.55 + Math.random() * 0.85, col: this.pick(pal), grav: 0.012, drag: 0.990, tw: 0, trail: 2.8 }));
+      }
+      var n2 = 58;
+      for (var j = 0; j < n2; j++) {
+        var b = (j / n2) * 6.283;
+        this.add(this.makePart(x, y, b, s * (0.55 + Math.random() * 0.05), { life: 66 + Math.random() * 22, size: 1.25 + Math.random() * 0.7, col: this.pick(this.P.rose), grav: 0.02, drag: 0.985, tw: 1, trail: 3 }));
+      }
+      for (var k = 0; k < 48; k++) {
+        this.add(this.makePart(x, y, Math.random() * 6.283, s * (0.08 + Math.random() * 0.32), { life: 44 + Math.random() * 24, size: 1.2, col: '#FFF6DC', grav: 0.03, drag: 0.97, tw: 1 }));
+      }
+    },
+
+    /* ---- 花型：碎金 ---- */
+    crackle: function (x, y, scale, theme) {
+      scale = scale || 1;
+      var pal = (this.P[theme] || this.P.white).concat(this.P.gold);
+      var s = 4.1 * scale;
+      var n = 190;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * 6.283;
+        var sp = s * (0.25 + Math.random() * 0.95);
+        this.add(this.makePart(x, y, a, sp, { life: 50 + Math.random() * 62, size: 1.05 + Math.random() * 1.25, col: this.pick(pal), grav: 0.058, drag: 0.962, tw: 1, trail: 1.9 }));
+      }
+    },
+
+    mixBurst: function (x, y, scale, theme) {
+      this.peony(x, y, scale, theme || 'goldrose');
+      this.crackle(x, y, scale * 0.8, 'white');
+    },
+
+    flash: function (x, y, scale) {
+      this.flashes.push({ x: x, y: y, t: performance.now(), dur: 240, r: 22 + 30 * (scale || 1) });
+      this.rings.push({ x: x, y: y, t: performance.now(), dur: 520, r: 10, r2: 112 * (scale || 1) });
+    },
+
+    explode: function (x, y, type, scale, theme) {
+      scale = scale || 1;
+      var start = this.parts.length;
+      if (type === 'peony') this.peony(x, y, scale, theme);
+      else if (type === 'chrys') this.chrys(x, y, scale, theme);
+      else if (type === 'willow') this.willow(x, y, scale);
+      else if (type === 'ring') this.ring(x, y, scale, theme);
+      else if (type === 'crackle') this.crackle(x, y, scale, theme);
+      else this.mixBurst(x, y, scale, theme);
+      // 仅本地调试（?age=N）：把新生成的光点预先推进 N 帧，便于截图核对绽开形态
+      var age = (window.__FW_AGE | 0);
+      if (age > 0) {
+        for (var di = start; di < this.parts.length; di++) {
+          var dp = this.parts[di];
+          dp.life = Math.min(age, dp.max - 1);
+          for (var dk = 0; dk < age; dk++) {
+            dp.vx *= dp.drag; dp.vy = dp.vy * dp.drag + dp.grav;
+            dp.x += dp.vx; dp.y += dp.vy;
+          }
+          dp.px = dp.x - dp.vx; dp.py = dp.y - dp.vy;
+        }
+      } else {
+        this.flash(x, y, scale);
+      }
+    },
+
+    /* ---- 从水岸升起的礼花弹 ---- */
+    rocket: function (tx, ty) {
+      if (this.shells.length >= this.MAX_SHELLS) return;
+      var t = performance.now();
+      if (t - this.lastTap < 100) return;
+      this.lastTap = t;
+      var horizon = VH * 0.618;
+      tx = clamp(tx, VW * 0.10, VW * 0.90);
+      ty = clamp(ty, VH * 0.08, VH * 0.56);
+      var sx = clamp(tx + (Math.random() - 0.5) * 100, VW * 0.08, VW * 0.92);
+      var dist = Math.hypot(tx - sx, ty - horizon);
+      var dur = clamp(380 + dist * 0.60, 440, 880);
+      var r = Math.random(), type, theme;
+      if (r < 0.22) { type = 'peony'; theme = Math.random() < 0.5 ? 'gold' : 'rose'; }
+      else if (r < 0.46) { type = 'chrys'; theme = Math.random() < 0.55 ? 'gold' : 'amber'; }
+      else if (r < 0.62) { type = 'willow'; theme = 'gold'; }
+      else if (r < 0.78) { type = 'ring'; theme = Math.random() < 0.5 ? 'gold' : 'rose'; }
+      else if (r < 0.91) { type = 'crackle'; theme = 'white'; }
+      else { type = 'mix'; theme = Math.random() < 0.5 ? 'rose' : 'goldrose'; }
+      this.shells.push({ sx: sx, sy: horizon, x: sx, y: horizon, tx: tx, ty: ty, t0: t, dur: dur, type: type, theme: theme, scale: 1.0 + Math.random() * 0.24 });
+    },
+
+    /* ---- 每帧绘制 ---- */
     step: function (t) {
       var ctx = fireCtx;
-      // 拖尾：整体轻微擦除
+      var nowT = performance.now();
       ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = 'rgba(0,0,0,0.17)';
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
       ctx.fillRect(0, 0, VW, VH);
       ctx.globalCompositeOperation = 'lighter';
 
-      // 上升的弹
+      // 上升的弹 + 尾焰
       for (var i = this.shells.length - 1; i >= 0; i--) {
         var s = this.shells[i];
-        var k = clamp((t - s.t0) / s.dur, 0, 1);
-        var e = 1 - Math.pow(1 - k, 2.2);
-        var x = s.sx + (s.tx - s.sx) * e;
-        var y = s.sy + (s.ty - s.sy) * e - Math.sin(k * Math.PI) * 18;
-        // 尾迹
+        var k = clamp((nowT - s.t0) / s.dur, 0, 1);
+        var e = 1 - Math.pow(1 - k, 2.4);
+        var x = s.sx + (s.tx - s.sx) * e + Math.sin(k * 9 + s.sx) * 3 * (1 - k);
+        var y = s.sy + (s.ty - s.sy) * e - Math.sin(k * Math.PI) * 14;
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,200,120,0.22)';
+        ctx.arc(x, y, 4.2, 0, 6.283);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,246,220,0.95)';
+        ctx.arc(x, y, 1.6, 0, 6.283);
+        ctx.fill();
         ctx.beginPath();
         var g = ctx.createLinearGradient(s.x, s.y, x, y);
         g.addColorStop(0, 'rgba(242,207,145,0)');
-        g.addColorStop(1, 'rgba(255,232,190,0.85)');
+        g.addColorStop(1, 'rgba(255,232,190,0.9)');
         ctx.strokeStyle = g;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.moveTo(s.x, s.y);
         ctx.lineTo(x, y);
         ctx.stroke();
+        if (!reduceMotion.matches) {
+          for (var q = 0; q < 2; q++) {
+            this.add({ x: x + (Math.random() - 0.5) * 4, y: y + (Math.random() - 0.5) * 4,
+              px: x, py: y, vx: (Math.random() - 0.5) * 0.7, vy: 0.25 + Math.random() * 0.6,
+              life: 0, max: 16 + Math.random() * 16, size: 0.8 + Math.random() * 0.8,
+              col: Math.random() < 0.5 ? '#FFE2A0' : '#F2B96A', grav: 0.02, drag: 0.97, tw: 1, ph: 0, split: 0, trail: 1.4 });
+          }
+        }
         s.x = x; s.y = y;
         if (k >= 1) {
           this.shells.splice(i, 1);
-          if (reduceMotion.matches) this.glow(x, y);
-          else this.burst(x, y, 86, 3.1, s.hue);
+          if (reduceMotion.matches) { this.glow(x, y); }
+          else { this.explode(s.tx, s.ty, s.type, s.scale, s.theme); }
         }
       }
 
       // 柔和光晕（减少动态效果时用）
       for (var gi = this.glows.length - 1; gi >= 0; gi--) {
         var gl = this.glows[gi];
-        var kk = (t - gl.t) / gl.dur;
+        var kk = clamp((nowT - gl.t) / gl.dur, 0, 1);
         if (kk >= 1) { this.glows.splice(gi, 1); continue; }
         var alpha = Math.sin(kk * Math.PI) * 0.55;
         var rad = 40 + kk * 70;
@@ -318,26 +465,58 @@
         rg.addColorStop(1, 'rgba(232,160,168,0)');
         ctx.fillStyle = rg;
         ctx.beginPath();
-        ctx.arc(gl.x, gl.y, rad, 0, Math.PI * 2);
+        ctx.arc(gl.x, gl.y, rad, 0, 6.283);
         ctx.fill();
       }
 
-      // 光点
-      for (var pi = this.parts.length - 1; pi >= 0; pi--) {
-        var p = this.parts[pi];
-        p.life++;
-        if (p.life >= p.max) { this.parts.splice(pi, 1); continue; }
-        p.vx *= 0.982;
-        p.vy = p.vy * 0.982 + 0.052;
-        p.px = p.x; p.py = p.y;
-        p.x += p.vx;
-        p.y += p.vy;
-        var lk = 1 - p.life / p.max;
-        ctx.globalAlpha = lk * lk * 0.95;
-        ctx.strokeStyle = p.col;
-        ctx.lineWidth = p.size * (0.55 + lk * 0.6);
+      // 爆闪光斑
+      for (var fi = this.flashes.length - 1; fi >= 0; fi--) {
+        var fl = this.flashes[fi];
+        var fk = clamp((nowT - fl.t) / fl.dur, 0, 1);
+        if (fk >= 1) { this.flashes.splice(fi, 1); continue; }
+        var fa = Math.pow(1 - fk, 2.2);
+        var fr = fl.r * (0.6 + fk * 2.3);
+        var fg = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, fr);
+        fg.addColorStop(0, 'rgba(255,248,228,' + (0.72 * fa) + ')');
+        fg.addColorStop(0.35, 'rgba(255,214,150,' + (0.36 * fa) + ')');
+        fg.addColorStop(1, 'rgba(255,190,130,0)');
+        ctx.fillStyle = fg;
         ctx.beginPath();
-        ctx.moveTo(p.px, p.py);
+        ctx.arc(fl.x, fl.y, fr, 0, 6.283);
+        ctx.fill();
+      }
+      // 冲击光环
+      for (var ri = this.rings.length - 1; ri >= 0; ri--) {
+        var rn = this.rings[ri];
+        var rk = clamp((nowT - rn.t) / rn.dur, 0, 1);
+        if (rk >= 1) { this.rings.splice(ri, 1); continue; }
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(255,224,170,' + (0.14 * (1 - rk)) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.arc(rn.x, rn.y, rn.r + (rn.r2 - rn.r) * rk, 0, 6.283);
+        ctx.stroke();
+      }
+
+      // 光点
+      var ps = this.parts;
+      for (var pi = ps.length - 1; pi >= 0; pi--) {
+        var p = ps[pi];
+        p.life++;
+        if (p.life >= p.max) { ps.splice(pi, 1); continue; }
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.grav;
+        p.px = p.x; p.py = p.y;
+        p.x += p.vx; p.y += p.vy;
+        var lk = 1 - p.life / p.max;
+        var aa = Math.pow(lk, 1.32) * 0.96;
+        if (p.tw) aa *= 0.55 + 0.45 * Math.sin(p.ph + p.life * 0.55);
+        var tl = p.trail || 4.2;
+        ctx.globalAlpha = aa;
+        ctx.strokeStyle = p.col;
+        ctx.lineWidth = p.size * (0.62 + lk * 0.92);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.vx * tl, p.y - p.vy * tl);
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
       }
@@ -345,44 +524,58 @@
       ctx.globalCompositeOperation = 'source-over';
     },
 
-    // 跨年：三轮，约 8 秒
-    celebrate: function () {
+    /* 零点后首次打开：简短欢迎烟花 */
+    welcome: function () {
       var cx = VW * 0.5;
-      var cy = VH * 0.30;
-      var spots = [
-        [cx - VW * 0.20, cy - VH * 0.02],
-        [cx + VW * 0.20, cy - VH * 0.06],
-        [cx, cy - VH * 0.10]
-      ];
-      var rdel = reduceMotion.matches;
-      spots.forEach(function (p, i) {
-        setTimeout(function () {
-          if (rdel) { fire.glow(p[0], p[1]); return; }
-          fire.burst(p[0], p[1], 92, 3.4);
-        }, 900 + i * 620);
-      });
-      setTimeout(function () {
-        if (rdel) { fire.glow(cx - 60, cy); fire.glow(cx + 60, cy); return; }
-        fire.burst(cx - VW * 0.12, cy - VH * 0.04, 80, 3.0);
-        fire.burst(cx + VW * 0.12, cy - VH * 0.01, 80, 3.0);
-      }, 3600);
-      setTimeout(function () {
-        if (rdel) { fire.glow(cx, cy - VH * 0.05); return; }
-        fire.burst(cx, cy - VH * 0.08, 110, 3.9);
-      }, 5900);
+      if (reduceMotion.matches) { this.glow(cx, VH * 0.28); return; }
+      this.explode(cx - VW * 0.14, VH * 0.26, 'chrys', 0.98, 'gold');
+      this.explode(cx + VW * 0.15, VH * 0.21, 'peony', 1.02, 'rose');
+      var self = this;
+      setTimeout(function () { self.explode(cx + VW * 0.02, VH * 0.31, 'mix', 0.9, 'rose'); }, 520);
     },
 
-    // 信中「一起看烟花」：红伞上方两束交叠
-    twoShells: function () {
+    /* 跨年：三轮齐放，约 8 秒 */
+    celebrate: function () {
+      var self = this;
       var cx = VW * 0.5;
-      var cy = VH * 0.34;
       if (reduceMotion.matches) {
-        this.glow(cx - VW * 0.05, cy);
-        this.glow(cx + VW * 0.05, cy);
+        this.glow(cx - VW * 0.12, VH * 0.28); this.glow(cx + VW * 0.12, VH * 0.26);
+        setTimeout(function () { self.glow(cx, VH * 0.22); }, 1500);
         return;
       }
-      this.burst(cx - VW * 0.055, cy, 78, 3.0);
-      this.burst(cx + VW * 0.055, cy + 8, 78, 3.0);
+      var y = function (k) { return VH * k; };
+      var x = function (k) { return VW * k; };
+      // 第一轮：左右金菊 + 中央圆环 + 两朵碎金
+      setTimeout(function () {
+        self.explode(x(0.26), y(0.25), 'chrys', 1.12, 'gold');
+        self.explode(x(0.74), y(0.23), 'chrys', 1.12, 'amber');
+      }, 250);
+      setTimeout(function () { self.explode(cx, y(0.18), 'ring', 1.08, 'gold'); }, 700);
+      setTimeout(function () { self.explode(x(0.42), y(0.30), 'crackle', 0.9, 'white'); self.explode(x(0.60), y(0.30), 'crackle', 0.9, 'rose'); }, 1050);
+      // 第二轮：垂柳 + 双牡丹
+      setTimeout(function () { self.explode(x(0.20), y(0.30), 'willow', 1.05); }, 2500);
+      setTimeout(function () { self.explode(x(0.80), y(0.28), 'willow', 1.05); }, 2750);
+      setTimeout(function () { self.explode(x(0.40), y(0.22), 'peony', 1.05, 'gold'); self.explode(x(0.62), y(0.24), 'peony', 1.08, 'rose'); }, 3000);
+      // 第三轮：高空大菊 + 双环 + 碎金齐鸣
+      setTimeout(function () { self.explode(cx, y(0.16), 'chrys', 1.35, 'gold'); }, 5000);
+      setTimeout(function () { self.explode(x(0.30), y(0.26), 'ring', 1.0, 'rose'); self.explode(x(0.70), y(0.27), 'ring', 1.0, 'gold'); }, 5300);
+      setTimeout(function () { self.explode(x(0.14), y(0.22), 'mix', 0.95, 'gold'); self.explode(x(0.86), y(0.22), 'mix', 0.95, 'rose'); }, 5750);
+      setTimeout(function () { self.explode(x(0.50), y(0.30), 'crackle', 1.15, 'white'); }, 6100);
+      setTimeout(function () { self.explode(x(0.36), y(0.34), 'willow', 0.95); self.explode(x(0.64), y(0.34), 'willow', 0.95); }, 6900);
+    },
+
+    /* 信中「一起看烟花」：红伞上方两束交叠 */
+    twoShells: function () {
+      var cx = VW * 0.5;
+      if (reduceMotion.matches) {
+        this.glow(cx - VW * 0.05, VH * 0.32);
+        this.glow(cx + VW * 0.05, VH * 0.32);
+        return;
+      }
+      this.explode(cx - VW * 0.075, VH * 0.285, 'chrys', 1.08, 'gold');
+      this.explode(cx + VW * 0.075, VH * 0.305, 'peony', 1.08, 'rose');
+      var self = this;
+      setTimeout(function () { self.explode(cx, VH * 0.235, 'ring', 0.86, 'gold'); }, 180);
     }
   };
 
@@ -492,9 +685,7 @@
       el.final10.hidden = true;
       el.greeting.hidden = false;
       setTimeout(function () {
-        if (reduceMotion.matches) { fire.glow(VW * 0.5, VH * 0.28); return; }
-        fire.burst(VW * 0.44, VH * 0.27, 74, 2.9);
-        fire.burst(VW * 0.58, VH * 0.22, 66, 2.6);
+        fire.welcome();
       }, 1200);
     } else if (rem <= 10) {
       state = ST.FINAL;
@@ -690,6 +881,9 @@
     fireCtx = sizeCanvas(el.fireCanvas);
     fire.parts.length = 0;
     fire.shells.length = 0;
+    fire.flashes.length = 0;
+    fire.rings.length = 0;
+    fire.glows.length = 0;
     snow.init();
     snow.collectText();
     if (!snowOn) snow.drawStatic();
@@ -711,8 +905,9 @@
       var q = new URLSearchParams(window.location.search);
       if (q.get('panel') === 'letter') setTimeout(openLetter, 60);
       if (q.get('fw') === '1') {
+        window.__FW_AGE = parseInt(q.get('age') || '0', 10) || 0;
         setTimeout(function () { fire.twoShells(); }, 260);
-        setTimeout(function () { fire.celebrate(); }, 900);
+        if (!window.__FW_AGE) setTimeout(function () { fire.celebrate(); }, 900);
       }
       if (q.get('measure') === '1') {
         setTimeout(function () {
